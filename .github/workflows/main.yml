@@ -1,0 +1,58 @@
+
+name: Auto Extract ZIP
+
+on:
+  push:
+    paths:
+      - '**.zip'
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract ZIP files
+        run: |
+          python3 - <<'PY'
+          import os
+          import zipfile
+
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d != ".git"]
+
+              for name in files:
+                  if name.lower().endswith(".zip"):
+                      path = os.path.join(root, name)
+                      folder = os.path.splitext(path)[0]
+
+                      os.makedirs(folder, exist_ok=True)
+
+                      with zipfile.ZipFile(path) as z:
+                          for item in z.infolist():
+                              target = os.path.realpath(
+                                  os.path.join(folder, item.filename)
+                              )
+                              if os.path.commonpath([
+                                  os.path.realpath(folder), target
+                              ]) != os.path.realpath(folder):
+                                  raise ValueError("Unsafe ZIP path")
+                          z.extractall(folder)
+
+                      print("Extracted:", path)
+          PY
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (
+            git commit -m "Automatically extract ZIP files"
+            git push
+          )
